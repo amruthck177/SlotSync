@@ -391,3 +391,8 @@ Made with ❤️ by [amruthck177](https://github.com/amruthck177)
 ⭐ Star this repo if SlotSync saved your sanity!
 
 </div>
+
+
+## Automated verification
+
+Run `python -m unittest discover -s tests -v` after installing requirements. The tests verify no teacher/room/section clashes, required weekly hours, teacher workload caps, and locked timetable behavior on synthetic data. The development server binds to loopback with debug disabled by default. Set `SLOTSYNC_DEBUG=1` only for local debugging. Do not use the Flask development server for an untrusted public deployment.
