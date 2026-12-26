@@ -224,6 +224,11 @@ class TimetableSolver:
                                 day_vars.append(X[(idx, t_id, r, d, p)])
                 if day_vars:
                     self.model.Add(sum(day_vars) <= teacher.max_hours_per_day)
+            # A valid timetable must also respect the teacher's weekly workload.
+            week_vars = [var for (idx, teacher_id, room_id, day, period), var in X.items()
+                         if teacher_id == t_id]
+            if week_vars:
+                self.model.Add(sum(week_vars) <= teacher.max_hours_per_week)
 
         # 11. Consecutive Lab Blocks (e.g. 2-hour labs)
         # If consecutive_hours == 2, lab must be scheduled in 2 consecutive periods on the same day
@@ -257,20 +262,18 @@ class TimetableSolver:
                     self.model.Add(sum(day_sub_vars) <= 1)
 
         # 13. Locked / Pinned entries from Manual Overrides
+        # Never silently discard a stale, invalid, or ambiguous lock.
         for entry in self.locked_entries:
-            # Find matching task
-            for idx, task in enumerate(tasks):
-                if (
-                    task["section_id"] == entry["section_id"]
-                    and task["subject_id"] == entry["subject_id"]
-                    and entry["teacher_id"] in task_candidates[idx]["teachers"]
-                    and entry["room_id"] in task_candidates[idx]["rooms"]
-                    and entry["day"] in self.days
-                    and entry["period"] in self.periods
-                ):
-                    self.model.Add(
-                        X[(idx, entry["teacher_id"], entry["room_id"], entry["day"], entry["period"])] == 1
-                    )
+            matching = [
+                X[(idx, entry.get("teacher_id"), entry.get("room_id"), entry.get("day"), entry.get("period"))]
+                for idx, task in enumerate(tasks)
+                if task["section_id"] == entry.get("section_id")
+                and task["subject_id"] == entry.get("subject_id")
+                and (idx, entry.get("teacher_id"), entry.get("room_id"), entry.get("day"), entry.get("period")) in X
+            ]
+            if len(matching) != 1:
+                return False, [], {"status": "INVALID_LOCK", "error": "A locked timetable entry is no longer valid or is ambiguous. Review the locked entries before regenerating."}
+            self.model.Add(matching[0] == 1)
 
         # 14. Objective Function: Soft Optimization
         # - Encourage compact schedules for sections (penalize middle gaps)
@@ -309,6 +312,8 @@ class TimetableSolver:
                                         and le["subject_id"] == task["subject_id"]
                                         and le["day"] == d
                                         and le["period"] == p
+                                        and le["teacher_id"] == t
+                                        and le["room_id"] == r
                                         for le in self.locked_entries
                                     )
                                     result_entries.append(TimetableEntry(
@@ -337,3 +342,4 @@ class TimetableSolver:
                 "time_taken_seconds": round(elapsed_time, 3),
                 "error": f"CP-SAT solver could not find a feasible timetable ({status_name}). This usually means constraints (such as teacher hours, room counts, or locked slots) conflict."
             }
+

@@ -32,4 +32,7 @@ if __name__ == "__main__":
     app = create_app()
     port = int(os.environ.get("PORT", 5000))
     print(f"[SlotSync] Server running at http://127.0.0.1:{port}")
-    app.run(host="0.0.0.0", port=port, debug=True)
+    host = os.environ.get("HOST", "127.0.0.1")
+    debug = host in ("127.0.0.1", "localhost", "::1") and os.environ.get("SLOTSYNC_DEBUG") == "1"
+    app.run(host=host, port=port, debug=debug)
+
